@@ -275,8 +275,12 @@ h1,h2,h3,p{margin:0}
 .gate>.av{width:112px;height:112px;font-size:52px;background:var(--ink);color:var(--c);box-shadow:0 0 0 6px var(--c),0 30px 70px -10px #000;margin-bottom:14px;animation:pop .45s cubic-bezier(.2,.9,.3,1.3)}
 .gate .eye{color:var(--tx);opacity:.85;font-size:13px}
 .gate h1{font-size:60px;font-weight:800;letter-spacing:-.055em;line-height:1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gate .sub{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;margin:10px 0 26px;padding:7px 14px;border-radius:99px;background:#0b0b10a6}
-.gate .btn{width:100%;max-width:340px;background:var(--tx);color:var(--ink);border:0;font-weight:800;min-height:62px;font-size:19px;border-radius:20px;box-shadow:0 20px 40px -16px #000}
+.gate .sub{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;margin:10px 0 22px;padding:7px 14px;border-radius:99px;background:#0b0b10a6}
+.gate.out{animation:gateout .4s ease-in forwards;pointer-events:none}
+@keyframes gateout{0%{opacity:1}100%{opacity:0;transform:scale(1.06)}}
+.gate .tick{width:160px;height:4px;border-radius:2px;background:#ffffff26;overflow:hidden}
+.gate .tick i{display:block;height:100%;border-radius:2px;background:var(--tx);transform-origin:0 50%;animation:tick var(--d) linear forwards}
+@keyframes tick{0%{transform:scaleX(0)}100%{transform:none}}
 
 /* the box */
 .boxwrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;padding:24px 0 calc(24px + env(safe-area-inset-bottom));perspective:1400px;width:100%}
@@ -399,7 +403,10 @@ function newGame(names,goal,d,src){
   S={v:2,n:SONGS.length,goal:goal,dec:d,src:src,players:names.map(n=>({name:n,cards:[],picks:2})),deck:[],cur:null,turn:0,phase:'place',guess:null,gl:'',steals:[],res:null,bonus:false};
   S.deck=shuffle(poolOf(d,src));S.players.forEach(p=>p.cards.push(S.deck.pop()));
   S.turn=Math.floor(Math.random()*names.length);ui.fails=0;startTurn();wake()}
-function startTurn(){S.cur=draw();S.phase='place';S.guess=null;S.steals=[];S.res=null;S.bonus=false;ui.sel=null;ui.stealer=null;ui.gate=true;AU.pause();load()}
+function startTurn(){S.cur=draw();S.phase='place';S.guess=null;S.steals=[];S.res=null;S.bonus=false;ui.sel=null;ui.stealer=null;AU.pause();openGate();load()}
+const GATE_MS=2200;let gateT=0;
+function openGate(){ui.gate=true;clearTimeout(gateT);gateT=setTimeout(closeGate,GATE_MS)}
+function closeGate(){clearTimeout(gateT);if(!ui.gate)return;ui.gate=false;const g=document.getElementById('gate');if(g){g.classList.add('out');setTimeout(()=>{if(g.isConnected)g.remove()},420)}autoPlay();deckUI()}
 function unlock(){try{AU.dataset.u='';AU.src=SILENT;const p=AU.play();if(p)p.catch(()=>{})}catch(e){}}
 function autoPlay(){if(!S||S.phase!=='place'||ui.st!=='ready'||ui.gate)return;AU.src=ui.url;AU.dataset.u=ui.url;const p=AU.play();if(p)p.catch(()=>{})}
 function load(){
@@ -436,15 +443,15 @@ function act(a,d){
     case 'dec':{syncNames();const v=+d.d,k=setup.dec.indexOf(v);if(k>=0)setup.dec.splice(k,1);else setup.dec.push(v);break}
     case 'start':{syncNames();const names=setup.names.map((n,i)=>n.trim()||'Player '+(i+1));
       if(poolOf(setup.dec,setup.src).length<names.length*setup.goal+25)break;unlock();newGame(names,setup.goal,setup.dec.slice(),setup.src);return}
-    case 'resume':S=saved;saved=null;ui.fails=0;wake();if(S.phase==='over')break;ui.gate=S.phase==='place';unlock();load();return;
+    case 'resume':S=saved;saved=null;ui.fails=0;wake();if(S.phase==='over')break;unlock();if(S.phase==='place')openGate();load();return;
     case 'open':{const bx=document.getElementById('box');if(!bx||bx.classList.contains('open'))return;bx.classList.add('open');setTimeout(()=>{ui.box=false;ui.in=true;render()},680);return}
-    case 'go':if(!ui.gate)return;ui.gate=false;if(ui.st==='ready'){AU.src=ui.url;AU.dataset.u=ui.url;const q=AU.play();if(q)q.catch(()=>{})}else unlock();break;
+    case 'go':closeGate();return;
     case 'rules':ui.modal={k:'rules'};break;
     case 'menu':ui.modal={k:'menu'};break;
     case 'peek':ui.modal={k:'peek',p:+d.p};break;
     case 'close':ui.modal=null;break;
     case 'askEnd':ui.modal={k:'end'};break;
-    case 'end':AU.pause();S=null;saved=null;ui.modal=null;try{localStorage.removeItem(KEY)}catch(e){}break;
+    case 'end':AU.pause();clearTimeout(gateT);ui.gate=false;S=null;saved=null;ui.modal=null;try{localStorage.removeItem(KEY)}catch(e){}break;
     case 'play':togglePlay();return;
     case 'retry':ui.fails=0;load();return;
     case 'slot':ui.sel=+d.i;break;
@@ -457,7 +464,7 @@ function act(a,d){
     case 'stealOk':if(ui.sel==null||ui.stealer==null)break;S.players[ui.stealer].picks--;ui.fx={p:ui.stealer,d:-1};toast(S.players[ui.stealer].name+' spent 1 token to steal');S.steals.push({p:ui.stealer,slot:ui.sel,l:lab(P.cards,ui.sel)});ui.stealer=null;ui.sel=null;break;
     case 'reveal':reveal();break;
     case 'bonus':if(+d.v&&P.picks<MAXP){P.picks++;ui.fx={p:S.turn,d:1};toast(P.name+' earned a token')}S.bonus=true;break;
-    case 'next':if(champ()>=0){S.phase='over';ui.party=true;AU.pause();break}S.turn=(S.turn+1)%S.players.length;startTurn();return;
+    case 'next':if(champ()>=0){S.phase='over';ui.party=true;AU.pause();break}S.turn=(S.turn+1)%S.players.length;unlock();startTurn();return;
     case 'rematch':{const names=S.players.map(p=>p.name);unlock();newGame(names,S.goal,S.dec,S.src);return}
   }
   render()}
@@ -495,8 +502,8 @@ ${d}
 function boxH(){return `<main class='boxwrap' data-a='open'><div class='box' id='box'><div class='shade'></div>${boxArt()}<div class='gloss'></div><div class='side'></div></div><div class='tap'>Tap the box to open</div></main>`}
 function gateH(){
   const P=cur(),first=S.players.every(p=>p.cards.length===1)&&S.players.reduce((a,p)=>a+p.picks,0)===2*S.players.length;
-  return `<div class='gate' style='--c:${pc(S.turn)}' data-a='go'>${av(S.turn)}<p class='eye'>${first?'First up: pass the device to':'Pass the device to'}</p><h1>${esc(P.name)}</h1>
-<div class='sub'><span>${P.cards.length} of ${S.goal} cards</span>${tray(S.turn)}</div><button class='btn' data-a='go'>I'm ready. Play the song</button></div>`}
+  return `<div class='gate' id='gate' style='--c:${pc(S.turn)}' data-a='go'>${av(S.turn)}<p class='eye'>${first?'First up: pass the device to':'Pass the device to'}</p><h1>${esc(P.name)}</h1>
+<div class='sub'><span>${P.cards.length} of ${S.goal} cards</span>${tray(S.turn)}</div><div class='tick' style='--d:${GATE_MS}ms'><i></i></div></div>`}
 function home(){
   const n=poolOf(setup.dec,setup.src).length,need=setup.names.length*setup.goal+25;
   return `<main class='home ${ui.in?'in':''}'>
